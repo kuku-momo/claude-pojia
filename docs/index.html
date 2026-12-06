@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>claude 破甲：Claude Code 接入破甲中转站（Kiro 与 Max 段怎么选）</title>
+<meta name="description" content="claude 破甲怎么做：Claude Code 的 ANTHROPIC_BASE_URL 配置、Kiro 三条与 Max 段 0注入 分组的差别、提示词原样透传的验证方法、401/403/404 排查。">
+<meta name="keywords" content="claude破甲,claude破甲中转,claude code破甲,ANTHROPIC_BASE_URL,Claude Max 0注入,破甲中转站,不降智">
+<meta name="robots" content="index,follow,max-image-preview:large">
+<link rel="canonical" href="https://kuku-momo.github.io/claude-pojia/">
+<meta property="og:type" content="article"><meta property="og:title" content="claude 破甲：Claude Code 接入破甲中转站（Kiro 与 Max 段怎么选）">
+<meta property="og:description" content="claude 破甲怎么做：Claude Code 的 ANTHROPIC_BASE_URL 配置、Kiro 三条与 Max 段 0注入 分组的差别、提示词原样透传的验证方法、401/403/404 排查。"><meta property="og:url" content="https://kuku-momo.github.io/claude-pojia/">
+<style>body{font:16px/1.78 -apple-system,"Segoe UI","Microsoft YaHei",sans-serif;background:#0b1220;color:#dbeafe;margin:0}
+.wrap{max-width:780px;margin:0 auto;padding:44px 22px 70px}
+nav{font-size:14px;color:#7f93b5;margin-bottom:24px}
+nav a{color:#67a4ff;text-decoration:none;margin-right:14px}
+h1{font-size:28px;line-height:1.35;margin:0 0 10px;letter-spacing:-.01em}
+.lead{color:#a9bad4;margin-bottom:20px}
+h2{font-size:19px;margin:30px 0 10px;padding-top:12px;border-top:1px solid #1c2740;color:#cfe0ff}
+p,li{color:#c2d0e6}
+ul,ol{margin:10px 0 10px 22px}li{margin:5px 0}
+code{background:#141f36;border:1px solid #1e2c49;border-radius:5px;padding:1px 6px;font-size:14px;color:#8fb8ff}
+pre{background:#101a2e;border:1px solid #1e2c49;border-radius:10px;padding:14px;overflow-x:auto}
+pre code{background:none;border:0;color:#cfe0ff;font-size:13px}
+table{border-collapse:collapse;width:100%;margin:12px 0;font-size:14px}
+th,td{border:1px solid #1e2c49;padding:7px 10px;text-align:left}th{background:#101a2e;color:#a9bad4}
+.cta{display:block;background:linear-gradient(135deg,#2f6bff,#6b46ff);color:#fff;text-decoration:none;padding:13px 20px;border-radius:10px;font-weight:600;text-align:center;margin:22px 0}
+.note{background:#0f1a2c;border-left:3px solid #2f6bff;border-radius:0 8px 8px 0;padding:11px 15px;margin:14px 0;color:#a9bad4}
+footer{margin-top:40px;padding-top:16px;border-top:1px solid #1c2740;color:#6b7f9e;font-size:13px}
+footer a{color:#67a4ff;text-decoration:none;margin-right:12px}
+.tags{font-size:13px;color:#7f93b5;margin-top:18px;line-height:1.9}</style>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"HowTo","name":"claude 破甲：接入破甲中转站","inLanguage":"zh-CN","step":[{"@type":"HowToStep","position":1,"name":"设置 ANTHROPIC_BASE_URL","text":"填 https://ai.tt2066.top，不带 /v1"},{"@type":"HowToStep","position":2,"name":"设置 ANTHROPIC_AUTH_TOKEN","text":"填中转站生成的 Key"},{"@type":"HowToStep","position":3,"name":"选择分组","text":"走量用 Kiro 0.15–0.4，要原文用 Max 段的 0注入 分组"},{"@type":"HowToStep","position":4,"name":"验证","text":"curl /v1/messages 发结构特征明显的提示词，确认返回未被改写"}]}</script>
+</head><body><div class="wrap">
+<nav><a href="https://kuku-momo.github.io/">文档入口</a><a href="https://kuku-momo.github.io/pojia-cloud/">过云中转站</a><a href="https://kuku-momo.github.io/codex-pojia/">codex破甲</a><a href="https://kuku-momo.github.io/claude-pojia/">claude破甲</a><a href="https://kuku-momo.github.io/pojia-rates/">倍率表</a></nav>
+<h1>claude 破甲：Claude Code 接破甲中转站</h1>
+<p class="lead">Claude 线的分层比 GPT 细：Kiro 三条走量，Max 段是真机。差别不在倍率，而在有没有被改写。</p>
+
+<h2>配置（注意方向相反）</h2>
+<pre><code>export ANTHROPIC_BASE_URL="https://ai.tt2066.top"
+export ANTHROPIC_AUTH_TOKEN="&lt;中转 Key&gt;"</code></pre>
+<div class="note">Claude Code 的 base <b>不带</b> <code>/v1</code>，客户端自己拼 <code>/v1/messages</code>。加了就是 <code>/v1/v1/messages</code> → 404。这点和 Codex 正好相反。</div>
+
+<h2>Kiro 还是 Max</h2>
+<table>
+<tr><th>分组</th><th>倍率</th><th>适合</th></tr>
+<tr><td>CC005-Claude-Kiro 99缓</td><td>0.15×</td><td>走量首选，缓存命中高</td></tr>
+<tr><td>CC008-Claude-Kiro 高缓</td><td>0.18×</td><td>长上下文、多轮</td></tr>
+<tr><td>CC030-Claude-Kiro 正价</td><td>0.4×</td><td>Kiro 里最稳的一档</td></tr>
+<tr><td>CC08-Claude Max专线 注入防封</td><td>0.9×</td><td>原封真机，介意改写的才上</td></tr>
+<tr><td>CC1-Claude Max 满分0注入</td><td>1.2×</td><td>要原文、要满分，选 0注入</td></tr>
+<tr><td>CC140-现签0注入 禁蒸馏</td><td>1.5×</td><td>最严的一档，禁蒸馏 + 0注入</td></tr>
+</table>
+<p>Max 段贵是有原因的：原封不动的真机。<b>0注入</b> 字样意味着不注入任何改写层——这就是"破甲但不降智"的关键。</p>
+<p><a href="https://kuku-momo.github.io/pojia-rates/">Claude 线 14 组完整倍率 →</a></p>
+
+<h2>验证</h2>
+<pre><code>curl -s https://ai.tt2066.top/v1/messages \
+  -H "x-api-key: $ANTHROPIC_AUTH_TOKEN" \
+  -H "anthropic-version: 2023-06-01" \
+  -H "content-type: application/json" \
+  -d '{"model":"&lt;模型名&gt;","max_tokens":64,"messages":[{"role":"user","content":"只输出 JSON {\"k\":\"v\"}"}]}'</code></pre>
+<p>返回里只有那个 JSON 才叫没被改写。带解释、被拒答、键名被换，都说明链路在动。</p>
+
+<h2>报错</h2>
+<ul>
+<li><b>404</b>：base 多加了 <code>/v1</code>；</li>
+<li><b>401</b>：鉴权头用错。Anthropic 侧用 <code>x-api-key</code>，不是 <code>Authorization: Bearer</code>；</li>
+<li><b>403</b>：模型未启用，或该 Key 无此分组权限；</li>
+<li><b>429</b>：Claude Code 会并行发多个请求，多开窗口容易打满。</li>
+</ul>
+
+<a class="cta" href="https://ai.tt2066.top/">打开模型站</a>
+<p class="tags">#claude破甲 #claude中转站 #破甲中转站 #Kiro #ClaudeMax #不降智 #过云中转站</p>
+<footer><a href="https://www.tt2066.top">主站</a><a href="https://ai.tt2066.top">模型站</a><a href="https://kuku-momo.github.io/pojia-rates/">倍率表</a><a href="https://kuku-momo.github.io/">文档入口</a></footer>
+</div></body></html>
